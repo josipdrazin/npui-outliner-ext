@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "NPUI Code Outliner",
+  "version": "1.0.0",
+  "description": "Filterable code outline, comment bookmarks, and line pins powered by NPUI.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "tabs"
+  ],
+  "optional_permissions": [
+    "sidePanel"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Toggle Code Outliner"
+  },
+  "sidebar_action": {
+    "default_title": "NPUI Code Outliner",
+    "default_panel": "panel.html"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "npui-outliner@local.dev"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
