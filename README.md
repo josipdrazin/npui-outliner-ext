@@ -1,5 +1,7 @@
 # NPUI Code Outliner
 
+![Preview Screenshot](preview.png)
+
 A lightweight browser sidebar extension for Firefox and Chrome/Edge that extracts code declarations, comment bookmarks, and custom line pins from source files on the web.
 
 ## Features
