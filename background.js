@@ -1,13 +1,17 @@
-// Chrome / Edge Side Panel behavior
-if (typeof chrome !== "undefined" && chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+// 1. Chrome / Edge Side Panel behavior
+if (typeof chrome !== "undefined" && chrome.sidePanel?.setPanelBehavior) {
   chrome.sidePanel
     .setPanelBehavior({ openPanelOnActionClick: true })
-    .catch(function(err) { console.error(err); });
+    .catch((err) => console.error(err));
 }
 
-// Firefox Sidebar Action toggle on toolbar click
-if (typeof browser !== "undefined" && browser.sidebarAction) {
-  browser.action.onClicked.addListener(function() {
+// 2. Firefox Sidebar Action toggle (only if toggle is actually a function)
+if (
+  typeof browser !== "undefined" &&
+  typeof browser.sidebarAction?.toggle === "function"
+) {
+  const actionApi = browser.action || browser.browserAction;
+  actionApi?.onClicked.addListener(() => {
     browser.sidebarAction.toggle();
   });
 }
