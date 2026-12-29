@@ -1,11 +1,3 @@
-
-/*  Visit my other projects on github  */
-/* https://github.com/josipdrazin/html-slideshow-builder */
-/* https://github.com/josipdrazin/npp-edge-dock */
-/* https://github.com/josipdrazin/jn-npp-ui */
-/* https://github.com/josipdrazin/npui-json-inspector */
-/* https://github.com/josipdrazin/npui-outliner-ext */
-
 (function() {
 
   var panel = new NPUI.DockPanel({
@@ -101,6 +93,65 @@
 
 
   panel.grid._filterBox = panel.searchBox;
+  
+    // Apply tag-based color classes to GridView rows after every render/filter/sort
+  function styleGridRows() {
+    var rows = panel.grid._node.querySelectorAll("tbody tr");
+    var data = panel.grid._filtered || panel.grid._data || [];
+
+    for (var i = 0; i < rows.length; i++) {
+      var item = data[i];
+      var tr = rows[i];
+      if (!item || !tr) continue;
+
+      var tag = (item.tag || "").toUpperCase();
+      if (item.isCustom || tag === "PIN") {
+        tr.classList.add("npui-pin-row");
+      } else if (tag === "BUG" || tag === "FIXME") {
+        tr.classList.add("npui-tag-bug");
+      } else if (tag === "TODO") {
+        tr.classList.add("npui-tag-todo");
+      } else if (tag === "HACK" || tag === "REVIEW") {
+        tr.classList.add("npui-tag-hack");
+      } else if (tag === "NOTE" || tag === "OPTIMIZE") {
+        tr.classList.add("npui-tag-note");
+      } else if (tag === "BOOKMARK" || tag === "SECTION") {
+        tr.classList.add("npui-tag-bookmark");
+      } else if (tag === "H1" || tag === "H2" || tag === "H3") {
+        tr.classList.add("npui-tag-md-major");
+      } else if (tag === "H4" || tag === "H5" || tag === "H6") {
+        tr.classList.add("npui-tag-md-minor");
+      } else if (tag !== "-" && tag !== "INFO") {
+        tr.classList.add("npui-tag-decl");
+      }
+    }
+  }
+
+  // Hook into GridView's internal render cycle so colors persist on sort & filter
+  var origRender = panel.grid._render ? panel.grid._render.bind(panel.grid) : null;
+  if (origRender) {
+    panel.grid._render = function() {
+      origRender();
+      styleGridRows();
+    };
+  } else {
+    var origSetData = panel.grid.setData.bind(panel.grid);
+    panel.grid.setData = function(items) {
+      origSetData(items);
+      styleGridRows();
+    };
+    var origFilter = panel.grid._applyFilter.bind(panel.grid);
+    panel.grid._applyFilter = function() {
+      origFilter();
+      styleGridRows();
+    };
+    var origSort = panel.grid.sortBy.bind(panel.grid);
+    panel.grid.sortBy = function(key, asc) {
+      origSort(key, asc);
+      styleGridRows();
+    };
+  }
+
 
   // Menus
   var sortMenu = new NPUI.PopupMenu(panel);
@@ -158,7 +209,9 @@
         line: ctxRow.line,
         displayLine: String(ctxRow.line + 1),
         tag: "PIN",
-        desc: ctxRow.desc,
+        rawDesc: ctxRow.rawDesc || ctxRow.desc,
+        indentLevel: 0,
+        desc: ctxRow.rawDesc || ctxRow.desc,
         isCustom: true
       });
       savePins();
@@ -248,13 +301,39 @@
     sql:  /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(TABLE|VIEW|PROCEDURE|FUNCTION|TRIGGER)\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z0-9_.\[\]"`]+)/i
   };
 
+  var KNOWN_EXTS = /^(php|phtml|c|h|cpp|cc|cxx|hpp|hh|cs|java|html|htm|xml|svg|bat|cmd|ini|cfg|conf|asp|sql|vb|vbs|css|js|mjs|cjs|jsx|ts|tsx|pl|pm|py|pyw|lua|sh|bash|zsh|lisp|el|scm|asm|s|properties|rb|au3|hs|cmake|yaml|yml|md|markdown)$/i;
+
+  function sniffExtensionFromContent(lines) {
+    var sample = lines.slice(0, 80).join("\n");
+    if (/^\s*<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<script\b|<style\b/i.test(sample)) return "html";
+    if (/^\s*<\?xml\b|<svg\b/i.test(sample)) return "xml";
+    if (/^\s*<\?php\b/i.test(sample)) return "php";
+    if (/^\s*#!.*\bpython/i.test(sample) || /^\s*(?:from\s+\S+\s+import|def\s+\w+\s*\(|class\s+\w+\s*[:(])/m.test(sample)) return "py";
+    if (/^\s*#!.*\b(?:bash|sh|zsh)\b/i.test(sample)) return "sh";
+    if (/^\s*(?:import\s+.*from\s+['"]|export\s+(?:default\s+)?(?:function|class|const)|(?:async\s+)?function\s*[*(A-Za-z_$]|(?:var|let|const)\s+[A-Za-z_$][\w$]*\s*=|[A-Za-z_$][\w$]*\s*:\s*(?:async\s+)?function\s*\(|=>\s*\{)/m.test(sample)) return "js";
+    if (/^\s*(?:[.#][A-Za-z_-][\w-]*|@(?:media|keyframes|supports))\s*\{/m.test(sample)) return "css";
+    if (/^\s*#{1,6}\s+\S/m.test(sample)) return "md";
+    return "";
+  }
+
+
   function getFakeViewForLangs(url, lines) {
     var cleanPath = (url || "").split("?")[0].split("#")[0];
-    var ext = (cleanPath.indexOf(".") !== -1) ? cleanPath.split(".").pop().toLowerCase() : "";
+    var fileName = cleanPath.split("/").pop() || "";
+    var ext = (fileName.indexOf(".") !== -1) ? fileName.split(".").pop().toLowerCase() : "";
+
+    if (!KNOWN_EXTS.test(ext)) {
+      if (lines.length > 0 && (/^```/.test(lines[0]) || /^#{1,6}\s+\S/.test(lines[0]))) {
+        ext = "md";
+      } else {
+        ext = sniffExtensionFromContent(lines);
+      }
+    }
+
     return {
       ext: ext,
       file: 0,
-      files: ["file." + ext],
+      files: [ext ? ("file." + ext) : "file"],
       lines: {
         count: lines.length,
         get: function(i) { return { text: lines[i] || "" }; }
@@ -262,51 +341,101 @@
     };
   }
 
+  function formatDisplayLine(startIdx, endIdx) {
+    return (endIdx > startIdx)
+      ? ((startIdx + 1) + "-" + (endIdx + 1))
+      : String(startIdx + 1);
+  }
 
   function parseLines(url, lines) {
     lastTotalLines = lines.length;
     bookmarksList = [];
     var fakeView = getFakeViewForLangs(url, lines);
-    var declRegex = null;
-    if (showDecls) {
-      if (typeof NPLangs !== "undefined") {
-        declRegex = NPLangs.getDeclRegex(fakeView);
-      }
-      if (!declRegex && fakeView.ext) {
-        declRegex = FALLBACK_DECL_BY_EXT[fakeView.ext] || null;
+    var activeCommentRegex = buildCommentRegex();
+    var hasNPLangs = (typeof NPLangs !== "undefined");
+
+    // 1. Collect comment keyword bookmarks across all lines
+    var commentLines = {};
+    for (var i = 0; i < lines.length; i++) {
+      var match = activeCommentRegex.exec(lines[i]);
+      if (match) {
+        var endIdx = hasNPLangs ? NPLangs.findBlockEnd(fakeView, i) : i;
+        var commentText = (match[2] || "").trim();
+        commentLines[i] = true;
+        bookmarksList.push({
+          line: i,
+          endLine: endIdx,
+          displayLine: formatDisplayLine(i, endIdx),
+          tag: match[1].toUpperCase(),
+          rawDesc: commentText,
+          indentLevel: 0,
+          desc: commentText
+        });
       }
     }
 
-    var activeCommentRegex = buildCommentRegex();
-    for (var i = 0; i < lines.length; i++) {
-      var lineText = lines[i];
-      var match = activeCommentRegex.exec(lineText);
-      if (match) {
-        bookmarksList.push({
-          line: i,
-          displayLine: String(i + 1),
-          tag: match[1].toUpperCase(),
-          desc: (match[2] || "").trim()
-        });
-      } else if (declRegex && typeof NPLangs !== "undefined") {
-        var decl = NPLangs.matchDeclaration(lineText, declRegex);
-        if (decl && typeof decl === "object" && decl.kind) {
+    // 2. Collect code declarations, HTML (<script>/<style>), CSS, and Markdown headings
+    if (showDecls) {
+      if (hasNPLangs && typeof NPLangs.scanDocument === "function") {
+        var scanned = NPLangs.scanDocument(fakeView);
+        for (var s = 0; s < scanned.length; s++) {
+          var item = scanned[s];
+          if (commentLines[item.startLine]) continue;
+
+          var rawLabel = item.name || "";
+          var indent = /^H[1-6]$/.test(item.kind) ? (parseInt(item.kind.charAt(1), 10) - 1) : 0;
+
           bookmarksList.push({
-            line: i,
-            displayLine: String(i + 1),
-            tag: decl.kind,
-            desc: decl.name || ""
+            line: item.startLine,
+            endLine: item.endLine,
+            displayLine: item.line || formatDisplayLine(item.startLine, item.endLine),
+            tag: item.kind,
+            rawDesc: rawLabel,
+            indentLevel: indent,
+            desc: rawLabel
           });
+        }
+      } else {
+        // Fallback when NPLangs.scanDocument is unavailable
+        var declRegex = hasNPLangs ? NPLangs.getDeclRegex(fakeView) : null;
+        if (!declRegex && fakeView.ext) {
+          declRegex = FALLBACK_DECL_BY_EXT[fakeView.ext] || null;
+        }
+        if (declRegex && hasNPLangs) {
+          for (var j = 0; j < lines.length; j++) {
+            if (commentLines[j]) continue;
+            var decl = NPLangs.matchDeclaration(lines[j], declRegex);
+            if (decl && typeof decl === "object" && decl.kind) {
+              var declEnd = NPLangs.findBlockEnd(fakeView, j);
+              var declName = decl.name || "";
+              bookmarksList.push({
+                line: j,
+                endLine: declEnd,
+                displayLine: formatDisplayLine(j, declEnd),
+                tag: decl.kind,
+                rawDesc: declName,
+                indentLevel: 0,
+                desc: declName
+              });
+            }
+          }
         }
       }
     }
 
-    // Prepend persistent pinned lines for this URL
+    // 3. Prepend persistent pinned lines for this URL
     var pins = customPinsByUrl[url] || [];
     var combined = pins.concat(bookmarksList);
     NPUI.sortBy(combined, "line", true);
+
     if (combined.length === 0) {
-      panel.grid.setData([{ line: 0, displayLine: "-", desc: "No symbols or comments found.", tag: "-" }]);
+      var isMinified = lines.some(function(l) { return l.length > 1500; });
+      panel.grid.setData([{
+        line: 0,
+        displayLine: "-",
+        desc: isMinified ? "Minified file (cannot outline single-line bundles)." : "No symbols or comments found.",
+        tag: isMinified ? "INFO" : "-"
+      }]);
     } else {
       panel.grid.setData(combined);
     }
@@ -326,30 +455,29 @@
     return true;
   }
 
-  function scanViaContentScript(tabId) {
-    chrome.tabs.sendMessage(tabId, { action: "GET_LINES" }, function(resp) {
-      if (chrome.runtime.lastError || !resp) {
-        panel.grid.setData([{ line: 0, displayLine: "-", desc: "Reload page to scan code.", tag: "INFO" }]);
-        return;
-      }
-      var pageUrl = (resp.url || currentUrl || "").split("#")[0];
-      currentUrl = pageUrl;
-      parseLines(pageUrl, resp.lines || []);
-    });
-  }
-  
-  function scanViaContentScript(tabId) {
-    chrome.tabs.sendMessage(tabId, { action: "GET_LINES" }, function(resp) {
-      if (chrome.runtime.lastError || !resp) {
-        panel.grid.setData([{ line: 0, displayLine: "-", desc: "Reload page to scan code.", tag: "INFO" }]);
-        return;
-      }
-      var pageUrl = (resp.url || currentUrl || "").split("#")[0];
-      currentUrl = pageUrl;
-      parseLines(pageUrl, resp.lines || []);
-    });
+  function tryFetchLocalFile(url, cb) {
+    if (!/^file:\/\//i.test(url)) return false;
+
+    fetch(url)
+      .then(function(res) { return res.ok ? res.text() : null; })
+      .then(function(text) {
+        cb(text !== null ? text.replace(/\r\n/g, "\n").split("\n") : null);
+      })
+      .catch(function() { cb(null); });
+    return true;
   }
 
+  function scanViaContentScript(tabId) {
+    chrome.tabs.sendMessage(tabId, { action: "GET_LINES" }, function(resp) {
+      if (chrome.runtime.lastError || !resp) {
+        panel.grid.setData([{ line: 0, displayLine: "-", desc: "Reload page to scan code.", tag: "INFO" }]);
+        return;
+      }
+      var pageUrl = (resp.url || currentUrl || "").split("#")[0];
+      currentUrl = pageUrl;
+      parseLines(pageUrl, resp.lines || []);
+    });
+  }
 
   function scanActiveTab() {
     chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
@@ -366,6 +494,16 @@
       });
 
       if (!handled) {
+        handled = tryFetchLocalFile(currentUrl, function(lines) {
+          if (lines) {
+            parseLines(currentUrl, lines);
+          } else {
+            scanViaContentScript(tab.id);
+          }
+        });
+      }
+
+      if (!handled) {
         scanViaContentScript(tab.id);
       }
     });
@@ -373,13 +511,22 @@
 
   function sendJump(lineIdx) {
     chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-      if (tabs && tabs[0]) {
-        chrome.tabs.sendMessage(tabs[0].id, {
-          action: "JUMP_LINE",
-          line: lineIdx,
-          totalLines: lastTotalLines
-        });
-      }
+      if (!tabs || !tabs[0]) return;
+      var tabId = tabs[0].id;
+
+      chrome.tabs.sendMessage(tabId, {
+        action: "JUMP_LINE",
+        line: lineIdx,
+        totalLines: lastTotalLines
+      }, function() {
+        // Fallback if content script isn't injected (e.g. local file:// tab)
+        if (chrome.runtime.lastError && chrome.tabs.executeScript) {
+          var ratio = lastTotalLines > 1 ? (lineIdx / (lastTotalLines - 1)) : 0;
+          chrome.tabs.executeScript(tabId, {
+            code: "window.scrollTo({ top: Math.max(0, (document.documentElement.scrollHeight - window.innerHeight) * " + ratio + "), behavior: 'smooth' });"
+          });
+        }
+      });
     });
   }
 

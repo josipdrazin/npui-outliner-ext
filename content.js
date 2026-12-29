@@ -1,11 +1,3 @@
-
-/*  Visit my other projects on github  */
-/* https://github.com/josipdrazin/html-slideshow-builder */
-/* https://github.com/josipdrazin/npp-edge-dock */
-/* https://github.com/josipdrazin/jn-npp-ui */
-/* https://github.com/josipdrazin/npui-json-inspector */
-/* https://github.com/josipdrazin/npui-outliner-ext */
-
 (function() {
   if (window.__NPUI_OUTLINER_BOUND__) return;
   window.__NPUI_OUTLINER_BOUND__ = true;
@@ -20,6 +12,15 @@
   document.head.appendChild(style);
 
   function extractCodeLines() {
+    // 0. Raw non-HTML file opened directly in the browser (e.g. .md, .js, .py, .css, .txt)
+    if (document.contentType && document.contentType !== "text/html" && document.contentType !== "application/xhtml+xml") {
+      var rawText = (document.body ? document.body.textContent : document.documentElement.textContent) || "";
+      return {
+        mode: "pre",
+        element: document.querySelector("pre") || document.body,
+        lines: rawText.replace(/\r\n/g, "\n").split("\n")
+      };
+    }
     // 1. GitHub React Embedded Data (always has 100% of lines, never virtualized!)
     var ghDataEl = document.querySelector('script[data-target="react-app.embeddedData"]');
     if (ghDataEl && ghDataEl.textContent) {
@@ -74,25 +75,82 @@
       };
     }
 
-    // 5. Fallback: Largest <pre> block on page
-    var pres = document.querySelectorAll("pre");
-    var bestPre = null;
-    var maxLen = 0;
-    for (var i = 0; i < pres.length; i++) {
-      var len = (pres[i].textContent || "").length;
-      if (len > maxLen) {
-        maxLen = len;
-        bestPre = pres[i];
+    // 5. Fallback: Collect headings (h2/h3) and substantial <pre> blocks in DOM order
+    var root = document.querySelector("main, [role='main'], #rcnt, #center_col") || document.body;
+    var nodes = root.querySelectorAll("h2, h3, pre");
+    var validItems = [];
+    var hasPre = false;
+
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      // Skip hidden elements or elements inside nav/header/footer/aside
+      if (!el.offsetParent && el.tagName !== "PRE") continue;
+      if (el.closest("nav, header, footer, aside, [role='navigation']")) continue;
+
+      if (el.tagName === "PRE") {
+        var txt = (el.textContent || "").replace(/\r\n/g, "\n");
+        if (txt.trim().length >= 30) {
+          validItems.push({ type: "pre", el: el, text: txt });
+          hasPre = true;
+        }
+      } else {
+        var hText = (el.textContent || "").replace(/\s+/g, " ").trim();
+        // Filter out UI boilerplate headings (e.g. "Accessibility links", "Search Results")
+        if (hText.length >= 3 && hText.length <= 120 && !/^(Accessibility|Search|Filters|People also ask)/i.test(hText)) {
+          var level = el.tagName === "H2" ? "## " : "### ";
+          validItems.push({ type: "heading", el: el, text: level + hText });
+        }
       }
     }
-    if (bestPre && maxLen > 0) {
+
+    if (hasPre) {
+      var combinedLines = [];
+      var lineElements = [];
+
+      for (var p = 0; p < validItems.length; p++) {
+        var item = validItems[p];
+
+        if (item.type === "heading") {
+          combinedLines.push(item.text);
+          lineElements.push(item.el);
+          combinedLines.push("");
+          lineElements.push(item.el);
+          continue;
+        }
+
+        var preEl = item.el;
+        var codeEl = preEl.querySelector("code");
+        var cls = ((codeEl && codeEl.className) || preEl.className || "");
+        var langMatch = /(?:language-|lang-)([a-z0-9+#_-]+)/i.exec(cls);
+        var lang = langMatch ? langMatch[1].toLowerCase() : "";
+
+        if (!lang) {
+          var snippet = item.text.slice(0, 1200);
+          if (/^\s*(?:def\s+\w+|class\s+\w+\s*[:(]|from\s+\S+\s+import)/m.test(snippet)) lang = "py";
+          else if (/^\s*<!DOCTYPE|<html|<div|<section|<script|<style/im.test(snippet)) lang = "html";
+          else if (/^\s*(?:function\b|const\b|let\b|var\b|export\b|import\b|[A-Za-z_$]\w*\s*:\s*function)/m.test(snippet)) lang = "js";
+          else if (/^\s*[.#][A-Za-z_-][\w-]*\s*\{/m.test(snippet)) lang = "css";
+        }
+
+        combinedLines.push("```" + lang);
+        lineElements.push(preEl);
+
+        var blockLines = item.text.split("\n");
+        for (var b = 0; b < blockLines.length; b++) {
+          combinedLines.push(blockLines[b]);
+          lineElements.push(preEl);
+        }
+
+        combinedLines.push("```");
+        lineElements.push(preEl);
+      }
+
       return {
-        mode: "pre",
-        element: bestPre,
-        lines: bestPre.textContent.replace(/\r\n/g, "\n").split("\n")
+        mode: "multi-pre",
+        lineElements: lineElements,
+        lines: combinedLines
       };
     }
-
     return { mode: "none", lines: [] };
   }
 
@@ -153,6 +211,16 @@
       var preTop = window.scrollY + pre.getBoundingClientRect().top;
       var y = preTop + (pre.scrollHeight * (lineIdx / count)) - 60;
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    } else if (extracted.mode === "multi-pre" && extracted.lineElements && extracted.lineElements[lineIdx]) {
+      var targetPre = extracted.lineElements[lineIdx];
+      flashRow(targetPre);
+      targetPre.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    // 4. Rendered HTML Page Fallback (scroll by line ratio if no <pre>/<textarea> exists)
+    if (extracted.mode === "none" && totalLines > 1) {
+      var ratio = lineIdx / (totalLines - 1);
+      var targetScroll = Math.max(0, (document.documentElement.scrollHeight - window.innerHeight) * ratio);
+      window.scrollTo({ top: targetScroll, behavior: "smooth" });
     }
   }
 
@@ -168,7 +236,7 @@
     }
 
     if (msg.action === "JUMP_LINE") {
-      jumpToLine(msg.line);
+      jumpToLine(msg.line, msg.totalLines);
       sendResponse({ ok: true });
       return true;
     }

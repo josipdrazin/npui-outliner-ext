@@ -1,11 +1,4 @@
-/*  Visit my other projects on github  */
-/* https://github.com/josipdrazin/html-slideshow-builder */
-/* https://github.com/josipdrazin/npp-edge-dock */
-/* https://github.com/josipdrazin/jn-npp-ui */
-/* https://github.com/josipdrazin/npui-json-inspector */
-/* https://github.com/josipdrazin/npui-outliner-ext */
-
-
+var NPLangs;
 (function() {
 	var LANG_ID = {};
 	if (typeof Editor !== "undefined" && Editor.langs) {
@@ -29,20 +22,22 @@
 		asp: 16,
 		sql: 17,
 		vb: 18, vbs: 18,
-		js: 58, mjs: 58, cjs: 58, jsx: 58,
+		css: 20,
+		js: 58, javascript: 58, mjs: 58, cjs: 58, jsx: 58, ts: 58, typescript: 58, tsx: 58,
 		pl: 21, pm: 21,
-		py: 22, pyw: 22,
+		py: 22, python: 22, pyw: 22,
 		lua: 23,
 		sh: 26, bash: 26, zsh: 26,
 		lisp: 30, el: 30,
 		scm: 31,
 		asm: 32, s: 32,
 		properties: 34,
-		rb: 36,
+		rb: 36, ruby: 36,
 		au3: 40,
 		hs: 45,
 		cmake: 48,
-		yaml: 49, yml: 49
+		yaml: 49, yml: 49,
+		md: 59, markdown: 59
 	};
 
 	// Declaration regexes keyed by Notepad++ LangType ID (0-59)
@@ -52,6 +47,9 @@
 		3:  /^\s*(?:template\s*<[^>]+>\s*)?(class|struct|namespace|enum(?:\s+class)?)\s+([A-Za-z_]\w*)/, // CPP
 		4:  /^\s*(?:public|private|protected|internal|static|abstract|sealed|partial|\s)*(class|struct|interface|enum|namespace|record)\s+([A-Za-z_]\w*)/, // CS
 		6:  /^\s*(?:public|private|protected|static|abstract|final|\s)*(class|interface|enum|@interface)\s+([A-Za-z_]\w*)/, // JAVA
+		8:  /^\s*<(section|article|header|footer|nav|main|aside|form|table|div|script(?![^>]*\bsrc\s*=)|style|h[1-6])\b(?:[^>]*?\b(?:id|name|class)\s*=\s*["']([^"']+)["'])?/i, // HTML
+		20: /^\s*(?:@(keyframes|media|supports)\s+([^{]+?)|([.#*:[A-Za-z_-][^{;]*?))\s*(?:\{|,)\s*$/, // CSS
+		59: /^\s*(#{1,6})\s+(.+?)\s*#*\s*$/, // MARKDOWN
 		16: /^\s*(?:Public|Private)?\s*(Sub|Function|Class|Property\s+(?:Get|Let|Set))\s+([A-Za-z_]\w*)/i, // ASP
 		17: /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(TABLE|VIEW|PROCEDURE|FUNCTION|TRIGGER)\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z0-9_.\[\]"`]+)/i, // SQL
 		18: /^\s*(?:Public|Private|Friend|Protected)?\s*(Sub|Function|Class|Module|Namespace|Interface|Structure)\s+([A-Za-z_]\w*)/i, // VB
@@ -62,7 +60,7 @@
 		26: /^\s*(?:(function)\s+)?([A-Za-z_]\w*)\s*\(\s*\)\s*\{/, // BASH
 		36: /^\s*(def|class|module)\s+([A-Za-z_][\w:!?=]*)/, // RUBY
 		40: /^\s*(Func)\s+([A-Za-z_]\w*)/i, // AU3
-		58: /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:(function\*?|class)\s+([A-Za-z_$][\w$]*)|(?:(?:var|let|const)\s+)?([A-Za-z_$][\w$.]*)\s*[:=]\s*(?:async\s+)?(function)\b|(?:var|let|const)\s+([A-Z][\w$]*)\s*=\s*\{)/ // JS
+		58: /^\s*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?(?:async\s+)?(?:(function\*?|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)|(?:(?:var|let|const)\s+)?([A-Za-z_$][\w$.]*)\s*[:=]\s*(?:async\s+)?(function)\b|(?:var|let|const)\s+([A-Z][\w$]*)\s*=\s*\{)/ // JS / TS
 	};
 
 	// Fallback declaration regexes for newer languages (> 59) by file extension
@@ -109,6 +107,14 @@
 		return EXT_TO_ID[ext] || 0;
 	}
 
+	function resolveFenceRegex(langTag) {
+		if (!langTag) return null;
+		var clean = langTag.toLowerCase().replace(/[^a-z0-9+#_-]/g, "");
+		if (DECL_BY_EXT[clean]) return DECL_BY_EXT[clean];
+		var fenceId = EXT_TO_ID[clean] || 0;
+		return fenceId ? (DECL_BY_ID[fenceId] || null) : null;
+	}
+
 	var exported = {
 		ID: LANG_ID,
 
@@ -120,16 +126,38 @@
 		getDeclRegex: function(view) {
 			view = view || (typeof Editor !== "undefined" ? Editor.currentView : null);
 			if (!view) return null;
-			var id = resolveLangId(view);
-			if (DECL_BY_ID[id]) return DECL_BY_ID[id];
 			var file = (view.files && view.files[view.file]) ? view.files[view.file] : "";
-			return DECL_BY_EXT[getExt(file)] || null;
+			var ext = getExt(file);
+			if (DECL_BY_EXT[ext]) return DECL_BY_EXT[ext];
+			var id = resolveLangId(view);
+			return DECL_BY_ID[id] || null;
 		},
 
 		matchDeclaration: function(lineText, regex) {
 			if (!regex || !lineText) return null;
 			var m = regex.exec(lineText);
 			if (!m) return null;
+
+			// Markdown headings (# -> H1..H6)
+			if (m[1] && m[1].charAt(0) === "#") {
+				var title = (m[2] || "").replace(/`/g, "").trim();
+				return title ? { kind: "H" + m[1].length, name: title } : null;
+			}
+
+			// CSS selectors / at-rules
+			if (regex === DECL_BY_ID[20]) {
+				var cssKind = (m[1] || "CSS").toUpperCase();
+				var cssName = (m[2] || m[3] || "").trim();
+				return cssName ? { kind: cssKind, name: cssName } : null;
+			}
+
+			// HTML tags (allow tags like <script>, <style>, <main> without id/name/class)
+			if (regex === DECL_BY_ID[8]) {
+				var tagKind = m[1].toUpperCase();
+				var tagName = m[2] || ("<" + m[1].toLowerCase() + ">");
+				return { kind: tagKind, name: tagName };
+			}
+
 			var kind = m[1] || m[4] || (m[5] ? "OBJECT" : "DEF");
 			var name = m[2] || m[3] || m[5] || "";
 			if (!name) return null;
@@ -170,7 +198,6 @@
 				var parenDepth = 0;
 				var headerEndLine = startLine;
 
-				// Step A: Find where the multi-line signature/header finishes (parenDepth === 0)
 				for (var h = startLine; h < count; h++) {
 					var hLine = view.lines.get(h).text
 						.replace(/#.*$/, "")
@@ -186,11 +213,10 @@
 					if (parenDepth <= 0) break;
 				}
 
-				// Step B: Scan indented body lines after headerEndLine
 				var lastNonEmpty = headerEndLine;
 				for (var i = headerEndLine + 1; i < count; i++) {
 					var raw = view.lines.get(i).text;
-					if (/^\s*(?:#.*)?$/.test(raw)) continue; // skip blank or comment-only lines
+					if (/^\s*(?:#.*)?$/.test(raw)) continue;
 					var curIndent = (/^\s*/.exec(raw) || [""])[0].replace(/\t/g, "    ").length;
 					if (curIndent <= baseIndent) break;
 					lastNonEmpty = i;
@@ -198,13 +224,110 @@
 				return lastNonEmpty;
 			}
 
+			// 1b. Markdown headings (# -> section) OR code inside a fenced ```lang block
+			if (id === 59 || ext === "md" || ext === "markdown") {
+				var hMatch = /^\s*(#{1,6})\s+\S/.exec(firstText);
+				if (!hMatch) {
+					// Check if startLine is inside a ```lang code fence
+					var fenceStart = -1, fenceLang = "", fenceEnd = count - 1;
+					for (var up = startLine - 1; up >= 0; up--) {
+						var uTrim = view.lines.get(up).text.replace(/^\s+/, "");
+						if (uTrim.indexOf("```") === 0 || uTrim.indexOf("~~~") === 0) {
+							fenceStart = up;
+							fenceLang = uTrim.slice(3).trim().split(/\s+/)[0].toLowerCase();
+							break;
+						}
+					}
+					if (fenceStart !== -1 && fenceLang) {
+						var fMarker = view.lines.get(fenceStart).text.replace(/^\s+/, "").slice(0, 3);
+						for (var dn = startLine + 1; dn < count; dn++) {
+							if (view.lines.get(dn).text.replace(/^\s+/, "").indexOf(fMarker) === 0) {
+								fenceEnd = dn - 1;
+								break;
+							}
+						}
+						var subView = {
+							file: 0,
+							files: ["snippet." + fenceLang],
+							lines: {
+								count: (fenceEnd - fenceStart),
+								get: function(idx) { return view.lines.get(fenceStart + 1 + idx); }
+							}
+						};
+						return fenceStart + 1 + exported.findBlockEnd(subView, startLine - fenceStart - 1);
+					}
+					return startLine;
+				}
+				var baseLevel = hMatch[1].length;
+				var inFence = false;
+				var fenceChar = "";
+				var lastContentLine = startLine;
+				for (var mIdx = startLine + 1; mIdx < count; mIdx++) {
+					var mRaw = view.lines.get(mIdx).text;
+					var mTrim = mRaw.replace(/^\s+/, "");
+					if (mTrim.indexOf("```") === 0 || mTrim.indexOf("~~~") === 0) {
+						var fCh = mTrim.slice(0, 3);
+						if (!inFence) { inFence = true; fenceChar = fCh; }
+						else if (fCh === fenceChar) { inFence = false; }
+						lastContentLine = mIdx;
+						continue;
+					}
+					if (!inFence) {
+						var nextH = /^\s*(#{1,6})\s+\S/.exec(mRaw);
+						if (nextH && nextH[1].length <= baseLevel) {
+							break;
+						}
+					}
+					if (mTrim.length > 0) lastContentLine = mIdx;
+				}
+				return lastContentLine;
+			}
+			// 1c. Tag-based markup languages (HTML / XML)
+			if (id === 8 || id === 9 || ext === "html" || ext === "htm" || ext === "xml" || ext === "svg") {
+				var openTagMatch = /^\s*<([A-Za-z][\w:-]*)\b([^>]*)>/.exec(firstText);
+				if (openTagMatch) {
+					var tagName = openTagMatch[1].toLowerCase();
+					var selfCloseRe = new RegExp("/\\s*>$");
+					var isSelfClosing = selfCloseRe.test(openTagMatch[0]) ||
+						/^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/.test(tagName);
+					if (isSelfClosing) return startLine;
+
+					var tagDepth = 0;
+					var openRe = new RegExp("<" + tagName + "\\b[^>]*>", "gi");
+					var closeRe = new RegExp("</" + tagName + "\\s*>", "gi");
+					var htmlCommentRe = new RegExp("<!--[\\s\\S]*?-->", "g");
+
+					for (var t = startLine; t < count; t++) {
+						var tLine = view.lines.get(t).text.replace(htmlCommentRe, "");
+						var opens = tLine.match(openRe);
+						var closes = tLine.match(closeRe);
+
+						if (opens) {
+							for (var o = 0; o < opens.length; o++) {
+								if (!selfCloseRe.test(opens[o])) tagDepth++;
+							}
+						}
+						if (closes) {
+							tagDepth -= closes.length;
+						}
+						if (tagDepth <= 0) return t;
+					}
+					return startLine;
+				}
+				// Fall through to brace-based matching for inline <script> / <style> blocks
+			}
+
 			// 2. Brace-based languages ({ ... })
 			var depth = 0;
 			var opened = false;
+			var lineCommentRe = new RegExp("//.*$");
+			var blockCommentRe = new RegExp("/\\*[\\s\\S]*?\\*/", "g");
+
 			for (var j = startLine; j < count; j++) {
 				var line = view.lines.get(j).text;
 				var stripped = line
-					.replace(/\/\/.*$/, "")
+					.replace(lineCommentRe, "")
+					.replace(blockCommentRe, "")
 					.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
 
 				for (var c = 0; c < stripped.length; c++) {
@@ -221,9 +344,128 @@
 				}
 			}
 			return startLine;
+
+		},
+		// Scans an entire document, handling embedded HTML / and Markdown ```lang code blocks
+		scanDocument: function(view) {
+			view = view || (typeof Editor !== "undefined" ? Editor.currentView : null);
+			if (!view) return [];
+
+			var count = view.lines.count;
+			var id = resolveLangId(view);
+			var file = (view.files && view.files[view.file]) ? view.files[view.file] : "";
+			var ext = getExt(file);
+			var isHtml = (id === 8 || ext === "html" || ext === "htm");
+			var isMd = (id === 59 || ext === "md" || ext === "markdown");
+
+			var baseRegex = exported.getDeclRegex(view);
+			var jsRegex = DECL_BY_ID[58];
+			var cssRegex = DECL_BY_ID[20];
+
+			var scriptOpenRe = new RegExp("<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>", "i");
+			var scriptCloseRe = new RegExp("</script\\s*>", "i");
+			var styleOpenRe = new RegExp("<style\\b[^>]*>", "i");
+			var styleCloseRe = new RegExp("</style\\s*>", "i");
+			var cssCommentRe = new RegExp("/\\*[\\s\(\S\)]*?\\*/", "g");
+
+			var inScript = false, inStyle = false;
+			var inFence = false, fenceChar = "", fenceRegex = null;
+			var skipUntil = -1;
+			var results = [];
+
+			function trackBlock(line, openRe, closeRe, state) {
+				var om = openRe.exec(line);
+				var cm = closeRe.exec(line);
+				if (om && cm && om.index <= cm.index) {
+					return { matched: true, nextState: false, slice: line.slice(om.index + om[0].length, cm.index) };
+				}
+				if (om) {
+					return { matched: true, nextState: true, slice: line.slice(om.index + om[0].length) };
+				}
+				if (cm) {
+					return { matched: true, nextState: false, slice: line.slice(0, cm.index) };
+				}
+				if (state) {
+					return { matched: true, nextState: true, slice: line };
+				}
+				return { matched: false, nextState: false, slice: line };
+			}
+
+			for (var i = 0; i < count; i++) {
+				var raw = view.lines.get(i).text;
+				var scanText = raw;
+				var activeRegex = baseRegex;
+
+				if (isHtml) {
+					var sc = trackBlock(raw, scriptOpenRe, scriptCloseRe, inScript);
+					inScript = sc.nextState;
+					if (sc.matched) {
+						scanText = sc.slice;
+						activeRegex = jsRegex;
+					} else {
+						var st = trackBlock(raw, styleOpenRe, styleCloseRe, inStyle);
+						inStyle = st.nextState;
+						if (st.matched) {
+							scanText = st.slice;
+							activeRegex = cssRegex;
+						}
+					}
+				} else if (isMd) {
+					var trim = raw.replace(/^\s+/, "");
+					if (trim.indexOf("```") === 0 || trim.indexOf("~~~") === 0) {
+						var fCh = trim.slice(0, 3);
+						if (!inFence) {
+							inFence = true;
+							fenceChar = fCh;
+							var langTag = trim.slice(3).trim().split(/\s+/)[0];
+							fenceRegex = resolveFenceRegex(langTag);
+						} else if (fCh === fenceChar) {
+							inFence = false;
+							fenceRegex = null;
+						}
+						continue;
+					}
+					if (inFence) {
+						if (!fenceRegex) continue;
+						activeRegex = fenceRegex;
+					}
+				}
+
+				if (i <= skipUntil || !activeRegex) continue;
+
+				var m = exported.matchDeclaration(scanText, activeRegex);
+				if (!m) continue;
+
+				// Join multi-line comma-separated CSS selectors
+				if (activeRegex === cssRegex && m.kind === "CSS") {
+					var parts = [];
+					for (var c = i; c < count; c++) {
+						var pLine = view.lines.get(c).text.replace(cssCommentRe, "").trim();
+						if (pLine.indexOf("{") !== -1) {
+							parts.push(pLine.split("{")[0].trim());
+							skipUntil = c;
+							break;
+						}
+						parts.push(pLine.replace(/,+$/, "").trim());
+						if (pLine.slice(-1) !== ",") break;
+					}
+					m.name = parts.filter(Boolean).join(", ");
+				}
+
+				var endLine = exported.findBlockEnd(view, i);
+				results.push({
+					kind: m.kind,
+					name: m.name,
+					startLine: i,
+					endLine: endLine,
+					line: (i + 1) + (endLine > i ? "-" + (endLine + 1) : "")
+				});
+			}
+
+			return results;
 		}
 	};
-
 	if (typeof window !== "undefined") window.NPLangs = exported;
+	if (typeof globalThis !== "undefined") globalThis.NPLangs = exported;
 	NPLangs = exported;
 })();
