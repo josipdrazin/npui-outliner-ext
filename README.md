@@ -39,3 +39,7 @@ Other ways to help:
 - 🐛 **Report bugs or suggest features** by opening an issue
 
 ---
+
+## License
+
+MIT
