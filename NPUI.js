@@ -71,7 +71,7 @@
 	".ui-grid-wrap { width: 100%; flex: 1 1 auto; min-height: 0; border: 1px solid #ababab; background: #ffffff; overflow: auto; }" +
 	".ui-hidden { display: none !important; }";
 
-	// --- Base Widget ---
+	/* SECTION: --- Base Widget --- */
 
 	function Widget(parent, tag, props) {
 		this._parent = parent || null;
@@ -296,6 +296,8 @@
 		build(dsl, this);
 		return this;
 	};
+
+	/* :SECTION: --- Base Widget --- */
 	
 	function makeVerticalResizer(parent, topWidget, bottomWidget, minPx) {
 		minPx = minPx || 60;
@@ -337,7 +339,7 @@
 	}
 
 
-	// --- Top-Level DockPanel (Browser Container / Extension SidePanel) ---
+	/* SECTION: --- Top-Level DockPanel (Browser Container / Extension SidePanel) --- */
 
 	function DockPanel(cfg) {
 		cfg = cfg || {};
@@ -415,10 +417,13 @@
 		}
 		return this;
 	};
+	
+	/* :SECTION --- Top-Level DockPanel (Browser Container / Extension SidePanel) --- */
 
-	// --- Layout & Controls ---
-		function HBox(parent) {
-			Widget.call(this, parent, "div", { className: "ui-hbox" });
+	/* SECTION: --- Layout & Controls --- */
+
+	function HBox(parent) {
+		Widget.call(this, parent, "div", { className: "ui-hbox" });
 	}
 	inherit(HBox, Widget);
 	function VBox(parent) {
@@ -490,6 +495,8 @@
 		});
 		return this;
 	};
+	
+	/* SECTION: --- ListView --- */
 
 	function ListView(parent, emptyText) {
 		Widget.call(this, parent, "div", { className: "ui-list" });
@@ -531,6 +538,9 @@
 		}
 		return this;
 	};
+
+	/* :SECTION: --- ListView --- */
+	
 	function sortObjectsByKey(arr, key, asc) {
 		if (!arr || arr.length <= 1 || !key) return arr;
 		var dir = (asc === false) ? -1 : 1;
@@ -552,7 +562,7 @@
 		});
 		return arr;
 	}
-	// --- PopupMenu ---
+	/* SECTION: --- PopupMenu --- */
 	var _popups = [];
 	function hideAllPopups(exceptMenu) {
 		for (var i = 0; i < _popups.length; i++) {
@@ -595,6 +605,16 @@
 			if (onClick) onClick();
 		});
 		return item;
+	};
+	PopupMenu.prototype.addSeparator = function() {
+		var doc = this._win._doc;
+		var sep = doc.createElement("div");
+		sep.className = "ui-menu-separator-item";
+		sep.style.height = "1px";
+		sep.style.margin = "4px 6px";
+		sep.style.backgroundColor = "rgba(128, 128, 128, 0.35)";
+		this._node.appendChild(sep);
+		return sep;
 	};
 	PopupMenu.prototype.addCheckboxItem = function(label, checked, fn) {
 		var doc = this._win._doc;
@@ -680,13 +700,22 @@
 			}
 		}
 	};
-	// --- SplitPane & GridView ---
+	
+	/* :SECTION: --- PopupMenu --- */
+	
+	/* SECTION: --- SplitPane --- */
+	
 	function SplitPane(parent) {
 		Widget.call(this, parent, "div", { className: "ui-split" });
 		this.left = new Widget(this, "div", { className: "ui-split-left" });
 		this.right = new Widget(this, "div", { className: "ui-split-right" });
 	}
 	inherit(SplitPane, Widget);
+	
+	/* :SECTION: --- SplitPane --- */
+
+	/* SECTION: --- GridView --- */
+
 	function GridView(parent, cfg) {
 		cfg = cfg || {};
 		Widget.call(this, parent, "div", { className: "ui-grid-container" });
@@ -771,6 +800,7 @@
 	GridView.prototype.sortBy = function(key, asc) {
 		this._sortCol = key || null;
 		this._sortAsc = (asc !== false);
+		if (this._onSort) this._onSort(this._sortCol, this._sortAsc);
 		if (this._sortCol) this._applySort();
 		this._renderTable();
 	};
@@ -900,7 +930,7 @@
 						self._sortAsc = true;
 					}
 					self._applySort();
-					self._renderTable();
+					self.sortBy(self._sortCol, self._sortAsc )
 					if (self._onSort) self._onSort(self._sortCol, self._sortAsc);
 				};
 
@@ -958,6 +988,10 @@
 	GridView.prototype.onSelect = function(fn) { this._onSelect = fn; return this; };
 	GridView.prototype.onSubmit = function(fn) { this._onSubmit = fn; return this; };
 	GridView.prototype.onSort = function(fn) { this._onSort = fn; return this; };
+
+	/* :SECTION: --- GridView --- */
+	
+	/* SECTION: --- TreeView --- */
 	
 	function TreeView(parent, cfg) {
 		cfg = cfg || {};
@@ -1200,8 +1234,12 @@
 
 		container.appendChild(wrap);
 	};
+	
+	/* :SECTION: --- TreeView --- */
 
-	// --- Public API ---
+	/* :SECTION: --- Layout & Controls --- */
+
+	/* SECTION: --- Public API --- */
 	window.NPUI = {
 		DockPanel: 		DockPanel,
 		GridView: 		GridView,
@@ -1218,4 +1256,6 @@
 		VBox: 			VBox,
 		Widget: 		Widget
 	};
+	
+	/* :SECTION: --- Public API --- */
 })();

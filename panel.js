@@ -85,16 +85,24 @@
           if (sel && sel.length > 0) sendJump(sel[0].line);
         },
         onSubmit: function(sel) {
-          if (sel && sel.length > 0) sendJump(sel[0].line);
+          if (sel && sel.length > 0) sendToggleFold(sel[0]);
         }
       }
     }
   );
 
+/* SECTION: --- Sort setup --- */
 
   panel.grid._filterBox = panel.searchBox;
-  
-    // Apply tag-based color classes to GridView rows after every render/filter/sort
+
+  function syncSortMenu(mode) {
+    var idx = ["line", "tag", "desc"].indexOf(mode);
+    if (idx !== -1) {
+      sortMenu.setRadio("bmSortKey", idx);
+    }
+  }
+
+  // Apply tag-based color classes to GridView rows after every render/filter/sort
   function styleGridRows() {
     var rows = panel.grid._node.querySelectorAll("tbody tr");
     var data = panel.grid._filtered || panel.grid._data || [];
@@ -127,33 +135,20 @@
     }
   }
 
-  // Hook into GridView's internal render cycle so colors persist on sort & filter
-  var origRender = panel.grid._render ? panel.grid._render.bind(panel.grid) : null;
-  if (origRender) {
-    panel.grid._render = function() {
-      origRender();
-      styleGridRows();
-    };
-  } else {
-    var origSetData = panel.grid.setData.bind(panel.grid);
-    panel.grid.setData = function(items) {
-      origSetData(items);
-      styleGridRows();
-    };
-    var origFilter = panel.grid._applyFilter.bind(panel.grid);
-    panel.grid._applyFilter = function() {
-      origFilter();
-      styleGridRows();
-    };
-    var origSort = panel.grid.sortBy.bind(panel.grid);
-    panel.grid.sortBy = function(key, asc) {
-      origSort(key, asc);
-      styleGridRows();
-    };
-  }
+  // Hook into GridView's table render & sort so colors and radio selection stay in sync
+  var origRenderTable = panel.grid._renderTable.bind(panel.grid);
+  panel.grid._renderTable = function() {
+    origRenderTable();
+    styleGridRows();
+  };
 
+  panel.grid.onSort(function(key) {
+    if (key) syncSortMenu(key);
+  });
 
-  // Menus
+  /* :SECTION --- Sort setup --- */
+
+  /* SECTION: --- Menus --- */
   var sortMenu = new NPUI.PopupMenu(panel);
   sortMenu.addRadioItem("Sort by Line Number", "bmSortKey", true, function() {
     panel.grid.sortBy("line", true);
@@ -170,11 +165,8 @@
     showDecls = checked;
     scanActiveTab();
   });
-  prefsMenu.addItem("Clear Pins for This URL", function() {
-    delete customPinsByUrl[currentUrl];
-    savePins();
-    scanActiveTab();
-  });
+
+  prefsMenu.addSeparator();
 
   prefsMenu.addItem("Manage Custom Keywords...", function() {
     renderKeywordStatus();
@@ -183,22 +175,46 @@
       panel.kwInput._node.focus();
     }
   });
-
   prefsMenu.addItem("Reset Custom Keywords", function() {
     customKeywords = [];
     chrome.storage.local.set({ npuiCustomKeywords: [] });
     renderKeywordStatus();
     scanActiveTab();
   });
-  prefsMenu.addItem("Support / Donate (Revolut)", function() {
-    chrome.tabs.create({ url: "https://revolut.me/josipdrazin" });
+
+  prefsMenu.addSeparator();
+
+  prefsMenu.addItem("Clear Pins for This URL", function() {
+    delete customPinsByUrl[currentUrl];
+    savePins();
+    scanActiveTab();
+  });
+  
+  prefsMenu.addSeparator();
+
+  prefsMenu.addItem("Fold All Blocks", function() {
+    sendSetAllFolds(true);
+  });
+  prefsMenu.addItem("Unfold All Blocks", function() {
+    sendSetAllFolds(false);
   });
 
+  prefsMenu.addSeparator();
+
+  prefsMenu.addItem("Support / Donate (Revolut)", function() {
+    chrome.tabs.create({ url: "https://revolut.me" });
+  });
 
 
   // Right-click context menu on GridView to Pin/Unpin lines
   var ctxMenu = new NPUI.PopupMenu(panel);
   var ctxRow = null;
+
+  ctxMenu.addItem("Toggle Fold Block", function() {
+    if (ctxRow) sendToggleFold(ctxRow);
+  });
+
+  ctxMenu.addSeparator();
 
   ctxMenu.addItem("Pin Line to Top", function() {
     if (!ctxRow) return;
@@ -242,9 +258,9 @@
     }
     if (ctxRow) ctxMenu.showAt(e.clientX, e.clientY);
   };
+  /* :SECTION Menus */
+  /* SECTION: --- Chrome Storage & Tab Messaging --- */
 
-  // --- Chrome Storage & Tab Messaging ---
-  
   function renderKeywordStatus() {
     panel.kwStatus._node.textContent = customKeywords.length
       ? ("Custom: " + customKeywords.join(", "))
@@ -281,6 +297,8 @@
       cb();
     }
   }
+  
+  /* :SECTION --- Chrome Storage & Tab Messaging --- */
 
   var FALLBACK_DECL_BY_EXT = {
     js:   /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:(function\*?|class)\s+([A-Za-z_$][\w$]*)|(?:(?:var|let|const)\s+)?([A-Za-z_$][\w$.]*)\s*[:=]\s*(?:async\s+)?(function)\b)/,
@@ -530,10 +548,74 @@
     });
   }
 
+  /* SECTION: --- Foldable content --- */
+
+  var collapsedLines = {};
+
+  function sendToggleFold(item) {
+    if (!item || !(item.endLine > item.line)) return;
+    chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
+      if (!tabs || !tabs[0]) return;
+      chrome.tabs.sendMessage(tabs[0].id, {
+        action: "TOGGLE_FOLD",
+        startLine: item.line,
+        endLine: item.endLine
+      }, function(resp) {
+        if (!chrome.runtime.lastError && resp && resp.ok) {
+          if (resp.collapsed) {
+            collapsedLines[item.line] = true;
+            sendJump(item.line);
+          } else {
+            delete collapsedLines[item.line];
+          }
+          panel.grid._renderTable();
+        }
+      });
+    });
+  }
+
+  function sendSetAllFolds(collapse) {
+    var ranges = [];
+    for (var i = 0; i < bookmarksList.length; i++) {
+      var b = bookmarksList[i];
+      if (b && b.endLine > b.line) {
+        ranges.push({ startLine: b.line, endLine: b.endLine });
+      }
+    }
+    chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
+      if (!tabs || !tabs[0]) return;
+      chrome.tabs.sendMessage(tabs[0].id, {
+        action: "SET_ALL_FOLDS",
+        ranges: ranges,
+        collapse: !!collapse
+      }, function(resp) {
+        if (!chrome.runtime.lastError && resp && resp.ok) {
+          if (collapse) {
+            for (var j = 0; j < resp.lines.length; j++) {
+              collapsedLines[resp.lines[j]] = true;
+            }
+          } else {
+            collapsedLines = {};
+          }
+          panel.grid._renderTable();
+        }
+      });
+    });
+  }
+
+  /* :SECTION --- Foldable content --- */
+
   chrome.tabs.onActivated.addListener(scanActiveTab);
   chrome.tabs.onUpdated.addListener(function(tabId, changeInfo) {
     if (changeInfo.url || changeInfo.status === "complete") {
       setTimeout(scanActiveTab, 300);
+    }
+  });
+  chrome.runtime.onMessage.addListener(function(msg) {
+    if (msg && msg.action === "FOLD_CHANGED") {
+      if (msg.collapsed) collapsedLines[msg.line] = true;
+      else delete collapsedLines[msg.line];
+      panel.grid._renderTable();
     }
   });
 

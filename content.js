@@ -14,10 +14,23 @@
   function extractCodeLines() {
     // 0. Raw non-HTML file opened directly in the browser (e.g. .md, .js, .py, .css, .txt)
     if (document.contentType && document.contentType !== "text/html" && document.contentType !== "application/xhtml+xml") {
+      var preTarget = document.querySelector("pre") || document.body;
+      if (preTarget && preTarget.dataset.npuiLinesWrapped) {
+        var wrappedSpans = preTarget.querySelectorAll(".npui-raw-line");
+        var cleanLines = [];
+        for (var w = 0; w < wrappedSpans.length; w++) {
+          var clone = wrappedSpans[w].cloneNode(true);
+          var badge = clone.querySelector(".npui-fold-ellipsis");
+          if (badge) badge.parentNode.removeChild(badge);
+          cleanLines.push(clone.textContent.replace(/\u200B/g, ""));
+        }
+        return { mode: "pre", element: preTarget, lines: cleanLines };
+      }
+
       var rawText = (document.body ? document.body.textContent : document.documentElement.textContent) || "";
       return {
         mode: "pre",
-        element: document.querySelector("pre") || document.body,
+        element: preTarget,
         lines: rawText.replace(/\r\n/g, "\n").split("\n")
       };
     }
@@ -223,6 +236,174 @@
       window.scrollTo({ top: targetScroll, behavior: "smooth" });
     }
   }
+  
+  /* SECTION: --- Foldable content --- */
+  
+  var foldMarkers = {}; // startLine -> { startNode, endNode, collapsed }
+
+  function ensureRawPreLineElements(preEl) {
+    if (!preEl || preEl.dataset.npuiLinesWrapped) {
+      return preEl ? Array.prototype.slice.call(preEl.querySelectorAll(".npui-raw-line")) : [];
+    }
+    var rawLines = (preEl.textContent || "").replace(/\r\n/g, "\n").split("\n");
+    preEl.textContent = "";
+    var spans = [];
+    for (var i = 0; i < rawLines.length; i++) {
+      var span = document.createElement("span");
+      span.className = "npui-raw-line";
+      span.style.display = "block";
+      span.textContent = rawLines[i] || "\u200B";
+      preEl.appendChild(span);
+      spans.push(span);
+    }
+    preEl.dataset.npuiLinesWrapped = "1";
+    return spans;
+  }
+
+  function resolveRangeElements(startLine, endLine) {
+    var extracted = extractCodeLines();
+    var els = null;
+
+    if (extracted.mode === "dom" && extracted.elements) {
+      els = extracted.elements;
+    } else if (extracted.mode === "multi-pre" && extracted.lineElements) {
+      els = extracted.lineElements;
+    } else if (extracted.mode === "pre" && extracted.element) {
+      els = ensureRawPreLineElements(extracted.element);
+    }
+
+    if (!els || !els[startLine]) return null;
+    var safeEnd = Math.min(endLine, els.length - 1);
+    return { startEl: els[startLine], endEl: els[safeEnd] || els[startLine] };
+  }
+
+  function registerFoldMarkers(startLine, startEl, endEl) {
+    if (!startEl || !endEl || !startEl.parentNode) return false;
+
+    var startComment = document.createComment(" NPUI_FOLD_START:" + startLine + " ");
+    var endComment = document.createComment(" NPUI_FOLD_END:" + startLine + " ");
+
+    startEl.parentNode.insertBefore(startComment, startEl.nextSibling);
+
+    var topEnd = endEl;
+    while (topEnd.parentNode && topEnd.parentNode !== startEl.parentNode) {
+      topEnd = topEnd.parentNode;
+    }
+    if (topEnd.parentNode !== startEl.parentNode) return false;
+
+    topEnd.parentNode.insertBefore(endComment, topEnd.nextSibling);
+    foldMarkers[startLine] = {
+      startEl: startEl,
+      startNode: startComment,
+      endNode: endComment,
+      badge: null,
+      collapsed: false
+    };
+    return true;
+  }
+
+  function updateFoldBadge(startLine, entry) {
+    if (!entry.startEl) return;
+    if (entry.collapsed) {
+      if (!entry.badge) {
+        var badge = document.createElement("span");
+        badge.className = "npui-fold-ellipsis";
+        badge.textContent = " ... ";
+        badge.title = "Click to unfold (" + (startLine + 1) + ")";
+        badge.style.cssText =
+          "display:inline-block;margin-left:6px;padding:0 5px;border-radius:3px;" +
+          "border:1px solid rgba(128,128,128,0.45);background:rgba(128,128,128,0.18);" +
+          "font-size:0.85em;line-height:1.2;cursor:pointer;user-select:none;";
+        badge.onclick = function(e) {
+          e.stopPropagation();
+          toggleFoldRange(startLine, startLine + 1);
+        };
+        entry.badge = badge;
+      }
+      if (!entry.badge.parentNode) {
+        entry.startEl.appendChild(entry.badge);
+      }
+    } else if (entry.badge && entry.badge.parentNode) {
+      entry.badge.parentNode.removeChild(entry.badge);
+    }
+  }
+
+  function toggleFoldRange(startLine, endLine) {
+    if (endLine <= startLine) return null;
+
+    if (!foldMarkers[startLine] || !foldMarkers[startLine].startNode.parentNode) {
+      var pair = resolveRangeElements(startLine, endLine);
+      if (!pair || !registerFoldMarkers(startLine, pair.startEl, pair.endEl)) {
+        return null;
+      }
+    }
+
+    var entry = foldMarkers[startLine];
+    entry.collapsed = !entry.collapsed;
+
+    var node = entry.startNode.nextSibling;
+    while (node && node !== entry.endNode) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (entry.collapsed) {
+          if (!node.dataset.npuiFoldedBy) {
+            node.dataset.npuiFoldedBy = String(startLine);
+          }
+          node.hidden = true;
+          node.style.display = "none";
+        } else if (node.dataset.npuiFoldedBy === String(startLine)) {
+          delete node.dataset.npuiFoldedBy;
+          node.hidden = false;
+          node.style.display = node.classList.contains("npui-raw-line") ? "block" : "";
+        }
+
+      }
+      node = node.nextSibling;
+    }
+    updateFoldBadge(startLine, entry);
+    try {
+      chrome.runtime.sendMessage({
+        action: "FOLD_CHANGED",
+        line: startLine,
+        collapsed: entry.collapsed
+      });
+    } catch (e) {}
+
+    return entry.collapsed;
+  }
+  
+  function setAllFolds(ranges, collapse) {
+    var changed = [];
+    if (!collapse) {
+      // Unfold all currently tracked markers
+      var keys = Object.keys(foldMarkers).map(Number).sort(function(a, b) { return a - b; });
+      for (var k = 0; k < keys.length; k++) {
+        var line = keys[k];
+        if (foldMarkers[line] && foldMarkers[line].collapsed) {
+          toggleFoldRange(line, line + 1);
+          changed.push(line);
+        }
+      }
+      return changed;
+    }
+
+    // Fold all valid ranges (longest/outermost first so outer blocks own outer lines)
+    var sorted = (ranges || []).slice().sort(function(a, b) {
+      return (a.startLine - b.startLine) || (b.endLine - a.endLine);
+    });
+    for (var i = 0; i < sorted.length; i++) {
+      var r = sorted[i];
+      if (!(r.endLine > r.startLine)) continue;
+      var entry = foldMarkers[r.startLine];
+      if (!entry || !entry.collapsed) {
+        if (toggleFoldRange(r.startLine, r.endLine) === true) {
+          changed.push(r.startLine);
+        }
+      }
+    }
+    return changed;
+  }
+
+  /* :SECTION --- Foldable content --- */
 
   chrome.runtime.onMessage.addListener(function(msg, sender, sendResponse) {
     if (msg.action === "GET_LINES") {
@@ -240,5 +421,21 @@
       sendResponse({ ok: true });
       return true;
     }
+
+    if (msg.action === "TOGGLE_FOLD") {
+      console.log("[NPUI Fold] request:", msg.startLine, "->", msg.endLine);
+      var collapsed = toggleFoldRange(msg.startLine, msg.endLine);
+      console.log("[NPUI Fold] result:", collapsed);
+      sendResponse({ ok: collapsed !== null, collapsed: !!collapsed });
+      return true;
+    }
+
+    if (msg.action === "SET_ALL_FOLDS") {
+      var updated = setAllFolds(msg.ranges, !!msg.collapse);
+      sendResponse({ ok: true, lines: updated, collapsed: !!msg.collapse });
+      return true;
+    }
+
+
   });
 })();

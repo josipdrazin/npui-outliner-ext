@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>NPUI Code Outliner</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #f5f5f5;
+    }
+    /* Preserve leading spaces for H1-H6 indentation */
+    .ui-grid-table td {
+      white-space: pre;
+    }
+    /* Pinned lines */
+    .npui-pin-row {
+      background-color: #fef9c3 !important;
+      font-weight: bold;
+      color: #854d0e;
+    }
+    /* Comment keyword tags (matching Notepad++ palette) */
+    .npui-tag-bug, .npui-tag-fixme {
+      color: #b71c1c;
+      font-weight: 600;
+    }
+    .npui-tag-todo {
+      color: #e65100;
+      font-weight: 600;
+    }
+    .npui-tag-hack, .npui-tag-review {
+      color: #ad1457;
+    }
+    .npui-tag-note, .npui-tag-optimize {
+      color: #2e7d32;
+    }
+    .npui-tag-bookmark, .npui-tag-section {
+      color: #0d47a1;
+      font-weight: 600;
+    }
+    /* Markdown headings */
+    .npui-tag-md-major {
+      color: #2d4b7d;
+      font-weight: 600;
+    }
+    .npui-tag-md-minor {
+      color: #737d8c;
+    }
+    /* Default code declarations */
+    .npui-tag-decl {
+      color: #5a6978;
+    }
+  </style>
+</head>
+<body>
+  <script src="NPUI.js"></script>
+  <script src="NPLangs.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

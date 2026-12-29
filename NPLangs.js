@@ -114,6 +114,14 @@ var NPLangs;
 		var fenceId = EXT_TO_ID[clean] || 0;
 		return fenceId ? (DECL_BY_ID[fenceId] || null) : null;
 	}
+	
+	function stripStringsAndRegex(line) {
+		// Remove quoted strings and regex literals (including [...] character classes with escaped chars)
+		return line
+			.replace(/`(?:\\.|[^\\`])*`|"(?:\\.|[^\\"])*"|'(?:\\.|[^\\'])*'/g, " ")
+			.replace(/\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^\/\\\r\n])+\/[gimsuy]*/g, " ");
+	}
+
 
 	var exported = {
 		ID: LANG_ID,
@@ -326,9 +334,10 @@ var NPLangs;
 			for (var j = startLine; j < count; j++) {
 				var line = view.lines.get(j).text;
 				var stripped = line
-					.replace(lineCommentRe, "")
 					.replace(blockCommentRe, "")
-					.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
+					.replace(/`(?:\\.|[^\\`])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ")
+					.replace(/\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^\/\\\r\n])+\/[gimsuy]*/g, " ")
+					.replace(lineCommentRe, "");
 
 				for (var c = 0; c < stripped.length; c++) {
 					var ch = stripped.charAt(c);
