@@ -4,9 +4,17 @@ A lightweight, zero-dependency browser sidebar extension for **Firefox** and **C
 
 ## Full Feature Gallery (14 Screenshots)
 
-[![Open Interactive Gallery](preview.webp)](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=1)
+[![Open Interactive Gallery](preview.webp)]([https://github.io)](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=1))
 
-*Click the preview above to launch the interactive 14-screenshot viewer.*
+| 1 | 2 | 3 | 4 |
+| :---: | :---: | :---: | :---: |
+| [<img src="shots/002.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=2)
+ | [<img src="shots/003.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=3)
+ | [<img src="shots/004.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=4)
+ | [<img src="shots/005.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=5)
+ |
+
+*Click the preview or any thumbnail above to open the interactive 14-screenshot viewer on [josipdrazin.github.io](https://github.io).*
 
 ## Features
 * **Symbol & Comment Outlining:** Automatically detects functions, classes, structs, CSS rules, embedded `<script>`/`<style>` blocks, Markdown headings (`H1`–`H6`), and comment tags (`TODO`, `FIXME`, `NOTE`, `HACK`, `BUG`, `OPTIMIZE`, `REVIEW`, `BOOKMARK`, `SECTION`) across 20+ languages via `NPLangs.js`, including nested `<TAG>:` / `:<TAG>` block ranges.
