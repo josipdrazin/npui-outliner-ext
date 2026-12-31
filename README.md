@@ -4,7 +4,7 @@ A lightweight, zero-dependency browser sidebar extension for **Firefox** and **C
 
 ## Full Feature Gallery (35 Screenshots)
 
-[![Open Interactive Gallery](001.webp)](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=1)
+[![Open Interactive Gallery](preview.webp)](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=1)
 
 *Click the preview above to launch the interactive 35-screenshot viewer.*
 
