@@ -8,7 +8,7 @@ A lightweight, zero-dependency browser sidebar extension for **Firefox** and **C
 
 | 1 | 2 | 3 | 4 |
 | :---: | :---: | :---: | :---: |
-| [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/002.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner-gallery=1&slide=1&img=2) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/003.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner-gallery=1&slide=1&img=3) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/004.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner-gallery=1&slide=1&img=4) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/005.webp" width="180"/>](https://josipdrazin.github.io/?npui-code-outliner-gallery=1&slide=1&img=5) |
+| [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/002.webp" width="180"/>](https://josipdrazin.github.io/?slide=1&img=2&npui-code-outliner-gallery=1) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/003.webp" width="180"/>](https://josipdrazin.github.io/?slide=1&img=3&npui-code-outliner-gallery=1) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/004.webp" width="180"/>](https://josipdrazin.github.io/?slide=1&img=4&npui-code-outliner-gallery=1) | [<img src="https://josipdrazin.github.io/galleries/npui-code-outliner/images/005.webp" width="180"/>](https://josipdrazin.github.io/?slide=1&img=5&npui-code-outliner-gallery=1) |
 
 *Click the preview or any thumbnail above to open the interactive 14-screenshot viewer on [josipdrazin.github.io](https://josipdrazin.github.io/?npui-code-outliner-gallery=1).*
 
