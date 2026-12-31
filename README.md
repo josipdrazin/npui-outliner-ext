@@ -2,11 +2,11 @@
 
 A lightweight, zero-dependency browser sidebar extension for **Firefox** and **Chrome/Edge** that extracts code declarations, comment bookmarks, Markdown headings, and custom line pins from source files on the web.
 
-## Full Feature Gallery (35 Screenshots)
+## Full Feature Gallery (14 Screenshots)
 
 [![Open Interactive Gallery](preview.webp)](https://josipdrazin.github.io/?npui-code-outliner=&npui-code-outliner-gallery=1&slide=1&img=1)
 
-*Click the preview above to launch the interactive 35-screenshot viewer.*
+*Click the preview above to launch the interactive 14-screenshot viewer.*
 
 ## Features
 * **Symbol & Comment Outlining:** Automatically detects functions, classes, structs, CSS rules, embedded `<script>`/`<style>` blocks, Markdown headings (`H1`–`H6`), and comment tags (`TODO`, `FIXME`, `NOTE`, `HACK`, `BUG`, `OPTIMIZE`, `REVIEW`, `BOOKMARK`, `SECTION`) across 20+ languages via `NPLangs.js`, including nested `<TAG>:` / `:<TAG>` block ranges.
