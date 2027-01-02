@@ -12,6 +12,7 @@ A lightweight, zero-dependency browser sidebar extension for **Firefox** and **C
 
 *Click the preview or any thumbnail above to open the interactive 14-screenshot viewer on [josipdrazin.github.io](https://josipdrazin.github.io/?npui-code-outliner-gallery=1).*
 
+*[Available on Firefox Addons](https://addons.mozilla.org/en-US/firefox/addon/npui-code-outliner).*
 
 ## Features
 * **Symbol & Comment Outlining:** Automatically detects functions, classes, structs, CSS rules, embedded `<script>`/`<style>` blocks, Markdown headings (`H1`–`H6`), and comment tags (`TODO`, `FIXME`, `NOTE`, `HACK`, `BUG`, `OPTIMIZE`, `REVIEW`, `BOOKMARK`, `SECTION`) across 20+ languages via `NPLangs.js`, including nested `<TAG>:` / `:<TAG>` block ranges.
